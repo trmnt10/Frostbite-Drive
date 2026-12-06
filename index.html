@@ -10,6 +10,7 @@
   /* Rampart One for the big titles (homescreen, loading, finish) */
   .homeTitle, #loadOverlay h1, #finishOverlay h1 { font-family: "Rampart One", "Segoe UI", sans-serif; font-weight:400; }
   #gameCtn { position:fixed; inset:0; }
+  button, input, select, textarea { font-family:inherit; }
   canvas { display:block; }
   .hud { position:fixed; z-index:10; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.7); }
   #statBox { top:12px; left:12px; background:none; border:none; padding:0; min-width:0;
@@ -125,7 +126,7 @@
     border:1px solid rgba(255,255,255,.25); border-radius:16px; padding:14px 16px; text-align:left; }
   .homeBoard h2 { margin:0 0 6px; font-size:15px; color:#ffd34d; text-align:center; }
   #homeLbStatus { font-size:12px; text-align:center; opacity:.8; min-height:16px; margin-bottom:4px; }
-  /* Homescreen: ruhige, verschwommene Waldkulisse – Schrift liegt direkt darauf */
+  /* Homescreen: calm blurred forest backdrop, text sits right on it */
   #startOverlay { background:rgba(6,10,18,.30); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
 </style>
 <link rel="preconnect" href="https://esm.sh" crossorigin>
@@ -204,7 +205,7 @@ import { OBJLoader } from "https://esm.sh/three@0.160.0/examples/jsm/loaders/OBJ
 import { MTLLoader } from "https://esm.sh/three@0.160.0/examples/jsm/loaders/MTLLoader.js";
 
 /* ============================================================
-   WINTERSTRASSE v2 – 3-minute mountain drive
+   FROSTBITE DRIVE v2 – 3-minute mountain drive
    Owner textures: src/assets/asphalt_color.jpg + snow_color.jpg
    Trees: your tree_snow.obj/.mtl as InstancedMesh (fallback: code pines)
    Physics: arc length s + lateral offset d (arcade, stable)
@@ -215,10 +216,6 @@ function progress(p) {
   loadBar.style.width = Math.round(p * 100) + "%";
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
-const __T0 = performance.now();
-const __BT = [["start", 0]];
-function mark(n) { __BT.push([n, Math.round(performance.now() - __T0)]); }
-window.__buildTimes = __BT;
 
 // ---------- Renderer / Szene ----------
 progress(0.05); await tick();
@@ -348,7 +345,7 @@ if (snowTexRaw && snowTexRaw.image) {
 }
 
 // ---------- Gebirgs-Strecke (~3 km) ----------
-progress(0.25); mark("curve"); await tick();
+progress(0.25); await tick();
 let seed = 20261205;
 function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
 
@@ -403,7 +400,7 @@ function curvatureAt(s) {
 }
 
 // ---------- Road ribbon (7 m) + markings + snow banks ----------
-progress(0.4); mark("ribbon"); await tick();
+progress(0.4); await tick();
 const ROAD_W = 7;
 function ribbon(offsetA, offsetB, yOff, uvScale) {
   const n = pts.length;
@@ -474,7 +471,7 @@ scene.add(lineMesh(ROAD_W / 2 - 0.35, 0.14, 0xdfe6ee, 1e9, 1));
 //  free road, snow only next to it.)
 
 // ---------- Terrain: soft white mountains ----------
-progress(0.55); mark("terrain-start"); await tick();
+progress(0.55); await tick();
 function hash2(x, z) {
   const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
   return h - Math.floor(h);
@@ -565,10 +562,10 @@ terrain.receiveShadow = true;
 scene.add(terrain);
 const TER_MIN_X = midX - TER_W / 2 + 10, TER_MAX_X = midX + TER_W / 2 - 10;
 const TER_MIN_Z = midZ - TER_L / 2 + 10, TER_MAX_Z = midZ + TER_L / 2 - 10;
-mark("terrain-done"); await tick();
+await tick();
 
 // ---------- Leitplanke links + Holzzaun rechts ----------
-progress(0.68); mark("rails-start"); await tick();
+progress(0.68); await tick();
 const CHUNK = 100; // chunk length, also used by driving physics (collision)
 const blockers = new Map(); // chunkIdx -> [{x,z}] collision points for rails/fences
 {
@@ -674,7 +671,7 @@ const blockers = new Map(); // chunkIdx -> [{x,z}] collision points for rails/fe
   posts.castShadow = true;
   scene.add(posts, fposts);
 }
-mark("rails-done"); await tick();
+await tick();
 
 // ---------- Start/Ziel: schmale Tore + Linie ----------
 function bannerTex(txt, bg) {
@@ -738,34 +735,44 @@ const fires = [];
 // Two crossed planes per fire (solid from all sides),
 // additive blending -> black becomes transparent. Separate
 // texture instance per fire so the flames run out of phase.
-const fireAtlas = await new THREE.TextureLoader().loadAsync("src/assets/fireSheet5x5.png");
-fireAtlas.colorSpace = THREE.SRGBColorSpace;
+let fireAtlas = null; // null on file:// or if the sheet is missing -> plain glow flames
+try {
+  fireAtlas = await new THREE.TextureLoader().loadAsync("src/assets/fireSheet5x5.png");
+  fireAtlas.colorSpace = THREE.SRGBColorSpace;
+} catch (e) { fireAtlas = null; }
 function makeSheetFlame(atlas, w, h) {
   const grp = new THREE.Group();
   const texs = [];
   for (let i = 0; i < 2; i++) {
-    const t = atlas.clone();
-    t.needsUpdate = true;
-    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    t.repeat.set(1 / 5, 1 / 5);
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({
+    let mat;
+    if (atlas) {
+      const t = atlas.clone();
+      t.needsUpdate = true;
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      t.repeat.set(1 / 5, 1 / 5);
+      texs.push(t);
+      mat = new THREE.MeshBasicMaterial({
         map: t, transparent: true, blending: THREE.AdditiveBlending,
         depthWrite: false, side: THREE.DoubleSide
-      }));
+      });
+    } else { // fallback glow (local file:// test without the sheet)
+      mat = new THREE.MeshBasicMaterial({
+        color: 0xff9540, transparent: true, opacity: 0.85,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+    }
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
     m.position.y = h / 2; // foot sits inside the bowl
     m.rotation.y = i * Math.PI / 2;
     grp.add(m);
-    texs.push(t);
   }
   return { grp, texs };
 }
 {
-  const { FBXLoader } = await import("https://esm.sh/three@0.160.0/examples/jsm/loaders/FBXLoader.js");
-  const bl = new FBXLoader();
-  bl.setPath("src/assets/");
   try {
+    const { FBXLoader } = await import("https://esm.sh/three@0.160.0/examples/jsm/loaders/FBXLoader.js");
+    const bl = new FBXLoader();
+    bl.setPath("src/assets/");
     const model = await bl.loadAsync("WinterBrazier_v2.fbx");
     // Owner request: stand in light ice blue, matte (not glossy).
     // Instead of the dark iron palette -> custom matte ice color.
@@ -779,7 +786,7 @@ function makeSheetFlame(atlas, w, h) {
         o.material.needsUpdate = true;
       }
     });
-    // FBX steht in Fremdeinheiten: Geometrie ~190 Einheiten breit, Pivot ~2900
+    // FBX comes in foreign units: geometry ~190 units wide, pivot at ~2900
     // Units beside the model, foot at -143 (below zero) -> normalize:
     // x/z zentrieren, Fuss auf y=0, dann auf 1,6 m skalieren.
     const bb0 = new THREE.Box3().setFromObject(model);
@@ -823,10 +830,10 @@ function makeSheetFlame(atlas, w, h) {
 }
 // ---------- Tuerme am Ziel (Winter_Arena, feierlich) ----------
 {
-  const { FBXLoader: FBXLoader2 } = await import("https://esm.sh/three@0.160.0/examples/jsm/loaders/FBXLoader.js");
-  const bl2 = new FBXLoader2();
-  bl2.setPath("src/assets/");
   try {
+    const { FBXLoader: FBXLoader2 } = await import("https://esm.sh/three@0.160.0/examples/jsm/loaders/FBXLoader.js");
+    const bl2 = new FBXLoader2();
+    bl2.setPath("src/assets/");
     const tm = await bl2.loadAsync("WinterTower.fbx");
     // gleiche Normierung wie Schalen: x/z zentrieren, Fuss auf y=0
     const tbb = new THREE.Box3().setFromObject(tm);
@@ -897,7 +904,7 @@ function makeSheetFlame(atlas, w, h) {
   } catch (e) { /* carry on without towers */ }
 }
 // ---------- Forest: your tree_snow models, densely planted ----------
-progress(0.8); mark("forest-start"); await tick();
+progress(0.8); await tick();
 /* Natural forest: 250m regions (sparse / dense / old growth / clearing)
    plus cluster planting instead of pure randomness. */
 const placements = [];
@@ -949,7 +956,7 @@ for (let i = 0; i < 34000 && placements.length < 9000; i++) {
     placements.push({ x, z, h: terrainH(x, z) - 0.3, s: 1.6 + rnd() * 1.6, r: rnd() * Math.PI * 2 });
   }
 }
-mark("trees-placed"); await tick();
+await tick();
 {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   let done = false;
@@ -1009,7 +1016,7 @@ mark("trees-placed"); await tick();
     scene.add(trunkI, folI1, folI2, snI1, snI2);
   }
 }
-mark("forest-done"); await tick();
+await tick();
 
 // ---------- Snowfall: 3 depth layers + wind/gusts + tumbling ----------
 // Near: few large, fast flakes with strong tumbling;
@@ -1058,11 +1065,38 @@ scene.add(car);
 let busModel = null, uazMesh = null;
 const wheelsFront = [], wheelsAll = [];
 let prevVF = 0, leanRoll = 0, leanPitch = 0;
+function makeFallbackBus() { // boxy red bus if the FBX cannot load (e.g. file:// test)
+  const g = new THREE.Group();
+  const red = new THREE.MeshStandardMaterial({ color: 0xc1272d, roughness: 0.6 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x14181d, roughness: 0.9 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x9fb6c8, roughness: 0.3, metalness: 0.4 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.05, 4.3), red);
+  body.name = "Uaz"; // hidden in the cockpit view, like the real body
+  body.position.y = 1.15; g.add(body);
+  const win = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.5, 2.6), glass);
+  win.position.set(0, 1.55, -0.5); g.add(win);
+  const tireG = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 14);
+  tireG.rotateZ(Math.PI / 2);
+  const tireM = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.95 });
+  [["WheelLF", -0.85, -1.45], ["WheelRF", 0.85, -1.45],
+   ["WheelLR", -0.85, 1.45], ["WheelRR", 0.85, 1.45]].forEach(([nm, x, z]) => {
+    const w = new THREE.Mesh(tireG, tireM);
+    w.name = nm; w.position.set(x, 0.42, z);
+    g.add(w);
+  });
+  const bump = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.25, 0.3), dark);
+  bump.position.set(0, 0.55, -2.2); g.add(bump);
+  const bump2 = bump.clone(); bump2.position.z = 2.2; g.add(bump2);
+  return g;
+}
 {
-  const { FBXLoader } = await import("https://esm.sh/three@0.160.0/examples/jsm/loaders/FBXLoader.js");
-  const busLoader = new FBXLoader();
-  busLoader.setPath("src/assets/");
-  busModel = await busLoader.loadAsync("uaz_452.fbx");
+  try {
+    const { FBXLoader } = await import("https://esm.sh/three@0.160.0/examples/jsm/loaders/FBXLoader.js");
+    const busLoader = new FBXLoader();
+    busLoader.setPath("src/assets/");
+    busModel = await busLoader.loadAsync("uaz_452.fbx");
+  } catch (e) { busModel = null; }
+  if (!busModel) busModel = makeFallbackBus();
   // slightly bigger (owner): +12%, then put back on the ground
   const BUS_SCALE = 1.12;
   busModel.scale.setScalar(BUS_SCALE);
@@ -1071,7 +1105,7 @@ let prevVF = 0, leanRoll = 0, leanPitch = 0;
   busModel.traverse((o) => {
     if (o.isMesh) {
       o.castShadow = true;
-      if (o.name === "Uaz") uazMesh = o; // Karosse (wird im Cockpit ausgeblendet)
+      if (o.name === "Uaz") uazMesh = o; // body (hidden in the cockpit view)
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       for (const mt of ms) if (mt && mt.name === "UazMat" && !bodyMats.includes(mt)) bodyMats.push(mt);
       if (/wheel/i.test(o.name)) {
@@ -1092,7 +1126,7 @@ let prevVF = 0, leanRoll = 0, leanPitch = 0;
     const d = id.data;
     for (let i = 0; i < d.length; i += 4) {
       const r = d[i], g = d[i + 1], b = d[i + 2];
-      if (r > 140 && (r - g) > 35 && g > b) { // orange/gelbe Karosse -> Weihnachtsrot
+      if (r > 140 && (r - g) > 35 && g > b) { // orange/yellow body -> Christmas red
         d[i] = Math.min(255, r * 0.9 + 20);
         d[i + 1] = g * 0.15;
         d[i + 2] = b * 0.2;
@@ -1108,7 +1142,7 @@ let prevVF = 0, leanRoll = 0, leanPitch = 0;
   busModel.position.y -= bbox.min.y;
   car.add(busModel);
 }
-mark("bus"); await tick();
+await tick();
 const headLight = new THREE.SpotLight(0xd8ebff, 80, 100, 0.55, 0.5, 1.2);
 headLight.position.set(0, 2.0, -2.4); // Bus-Front zeigt lokal -z
 const headTarget = new THREE.Object3D();
@@ -1117,7 +1151,7 @@ car.add(headLight, headTarget);
 headLight.target = headTarget;
 
 // ---------- Game state: free driving (no rail constraint) ----------
-const S = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, steer: 0, yaw: 0, maxS: 0, time: 0, running: false, finished: false, started: false, teleported: false };
+const S = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, steer: 0, yaw: 0, maxS: 0, time: 0, running: false, finished: false, started: false };
 function placeAtRoad(s, d) {
   roadFrame(s, _fr);
   S.x = _fr.pos.x + _fr.lat.x * d;
@@ -1135,7 +1169,7 @@ const keys = {};
 try { // no mouse/fine pointer -> touch device (tablet): show control arrows
   if (!window.matchMedia("(pointer: fine)").matches) document.body.classList.add("touchUI");
 } catch (e) {}
-let cockpit = false; // C: Fahrer-Sitz statt Heckkamera
+let cockpit = false; // C: driver seat instead of chase cam
 window.addEventListener("keydown", (ev) => {
   const tag = ev.target && ev.target.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA") return; // typing (name): no game keys
@@ -1143,12 +1177,6 @@ window.addEventListener("keydown", (ev) => {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(ev.code)) ev.preventDefault();
   if (ev.code === "KeyR") restart();
   if (ev.code === "KeyC") cockpit = !cockpit;
-  // T: Test-Teleport kurz vors Ziel (Fahrt zaehlt dann nicht fuer Bestzeit/Bestenliste)
-  if (ev.code === "KeyT" && S.started && !S.finished) {
-    placeAtRoad(Math.max(TOTAL - 30, 4), 0);
-    S.maxS = Math.max(S.maxS, TOTAL - 30);
-    S.teleported = true;
-  }
 });
 window.addEventListener("keyup", (ev) => { keys[ev.code] = false; });
 function touch(id, code) {
@@ -1162,7 +1190,7 @@ touch("tLeft", "ArrowLeft"); touch("tRight", "ArrowRight");
 function restart() {
   if (S.finished) {
     // after the finish: full restart from the start
-    S.maxS = 0; S.time = 0; S.finished = false; S.teleported = false;
+    S.maxS = 0; S.time = 0; S.finished = false;
     placeAtRoad(4, 0);
   } else {
     // Recovery (owner): back onto the road at your own
@@ -1191,7 +1219,7 @@ function setBest(t) {
 }
 document.getElementById("homeBtn").addEventListener("click", () => {
   // back to the homescreen: reset everything, timer stops
-  S.maxS = 0; S.time = 0; S.finished = false; S.running = false; S.started = false; S.teleported = false;
+  S.maxS = 0; S.time = 0; S.finished = false; S.running = false; S.started = false;
   S.vx = 0; S.vz = 0; S.steer = 0; S.yaw = 0;
   placeAtRoad(4, 0);
   document.getElementById("finishOverlay").hidden = true;
@@ -1618,9 +1646,9 @@ function step(dt) {
     camLook.copy(homeLook);
     camera.lookAt(camLook);
   } else if (cockpit) {
-    // Fahrersitz links (UAZ-452 Cab-over): Blick durch die Frontscheibe.
-    // Karosse ausgeblendet (Sonnenblende/Spiegelgehaeuse saesse sonst mitten
-    // im Blick, Scheibenwischer bleiben als Orientierung stehen).
+    // driver seat on the left (UAZ-452 cab-over): view through the windshield.
+    // body hidden (sun visor/mirror housing would sit right in the view,
+    // wipers stay as orientation).
     if (uazMesh) uazMesh.visible = false;
     _cockEye.set(-0.62, 1.62, -0.3);
     car.localToWorld(_cockEye);
@@ -1689,7 +1717,7 @@ function step(dt) {
   drawMap();
 }
 
-progress(1); mark("done");
+progress(1);
 document.getElementById("loadOverlay").hidden = true;
 document.getElementById("startOverlay").hidden = false;
 lbRefreshHome();

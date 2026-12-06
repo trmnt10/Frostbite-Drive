@@ -15,4 +15,4 @@ Hinweise:
   Offline faehrt das Spiel trotzdem, die Liste zeigt dann "Offline".
 - Highscore-Tabelle: Supabase → Table Editor → `scores` (Zeilen bei Bedarf loeschen).
 - Steuerung: WASD/Pfeile + Leertaste (Handbremse), R (Bergung/Rettung),
-  C (Cockpit-Ansicht), T (Teleport 30 m vors Ziel).
+  C (Cockpit-Ansicht).
